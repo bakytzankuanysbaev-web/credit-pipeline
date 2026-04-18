@@ -9,8 +9,9 @@ from services.scoring import ScoringService
 from services.aml import AMLService
 from services.decision import DecisionService
 from services.notification import NotificationService
+from services.limit_service import LimitService
 from utils.helpers import get_db
-from api.errors import ValidationError, NotFoundError, APIError
+from api.errors import ValidationError, NotFoundError, APIError, BusinessError, ErrorCode
 
 app = FastAPI(
     title="Credit Pipeline API",
@@ -79,9 +80,17 @@ async def create_application(body: CreateApplicationRequest):
                      "allowed": [6, 12, 24, 36, 48, 60]}
         )
 
+    limit_check = LimitService().check_limits(
+        body.client_iin, body.amount
+    )
+
+    if not limit_check["allowed"]:
+        raise BusinessError(
+            ErrorCode.VALIDATION_ERROR,
+            limit_check["reason"]
+        )
     # Запускаем конвейер
-    app_svc  = ApplicationService()
-    app_id = app_svc.create_application(
+    app_id = ApplicationService().create_application(
         body.client_iin, body.client_name,
         body.amount, body.term_months, body.monthly_income
     )
